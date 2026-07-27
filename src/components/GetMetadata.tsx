@@ -66,7 +66,7 @@ export const GetMetadata: FC = () => {
                       </dt>
                       <dd className='mt-1 text-sm text-gray-900 sm:mt-0 sm:col-span-2'>
                         {logo && (
-                          <img src={logo} alt='token' className='w-1/4 h-full inline-block object-center object-cover lg:w-1/4 lg:h-full' />
+                          <Image src={logo} alt='token' width={200} height={200} className='w-1/4 h-auto inline-block object-center object-cover lg:w-1/4' />
                         )}
                       </dd>
                     </div>
