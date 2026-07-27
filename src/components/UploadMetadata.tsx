@@ -30,67 +30,79 @@ export const UploadMetadata: FC = ({}) => {
   const [metadataUrl, setMetadataUrl] = useState(null);
 
   useEffect(() => {
-    if (wallet && wallet.connected) {
+    if (wallet && wallet.connected && wallet.wallet && wallet.wallet.adapter) {
       async function connectProvider() {
-        console.log(wallet);
-        await wallet.connect();
-        const provider = wallet.wallet.adapter;
-        await provider.connect();
-        setProvider(provider);
+        try {
+          const provider = wallet.wallet.adapter;
+          setProvider(provider);
+        } catch (error) {
+          console.error('Error connecting provider:', error);
+        }
       }
       connectProvider();
     }
-  });
-
-  useEffect(() => {
-
-  });
+  }, [wallet]);
 
   const initializeBundlr = async () => {
-    // initialise a bundlr client
-    let bundler;
-    if (selected.name === 'https://devnet.bundlr.network') {
-      bundler = new WebBundlr(
-        `${selected.name}`,
-        'solana',
-        provider,
-        { providerUrl: 'https://api.devnet.solana.com' }
-      );
-    } else {
-       bundler = new WebBundlr(
-        `${selected.name}`,
-        'solana',
-        provider
-      );
-    }
-
-    console.log(bundler)
-
     try {
-      // Check for valid bundlr node
-      await bundler.utils.getBundlerAddress('solana');
-    } catch (err) {
-      notify({ type: 'error', message: `${err}` });
-      return;
-    }
-    try {
-      await bundler.ready();
-    } catch (err) {
-      notify({ type: 'error', message: `${err}` });
-      return;
-    } //@ts-ignore
-    if (!bundler.address) {
+      if (!provider) {
+        notify({ type: 'error', message: 'Wallet not connected!' });
+        return;
+      }
+
+      if (!selected) {
+        notify({ type: 'error', message: 'Please select a network' });
+        return;
+      }
+
+      // initialise a bundlr client
+      let bundler;
+      if (selected.name === 'https://devnet.bundlr.network') {
+        bundler = new WebBundlr(
+          `${selected.name}`,
+          'solana',
+          provider,
+          { providerUrl: 'https://api.devnet.solana.com' }
+        );
+      } else {
+         bundler = new WebBundlr(
+          `${selected.name}`,
+          'solana',
+          provider
+        );
+      }
+
+      console.log(bundler)
+
+      try {
+        // Check for valid bundlr node
+        await bundler.utils.getBundlerAddress('solana');
+      } catch (err) {
+        notify({ type: 'error', message: `${err}` });
+        return;
+      }
+      try {
+        await bundler.ready();
+      } catch (err) {
+        notify({ type: 'error', message: `${err}` });
+        return;
+      } //@ts-ignore
+      if (!bundler.address) {
+        notify({
+          type: 'error',
+          message: 'Unexpected error: bundlr address not found',
+        });
+      }
       notify({
-        type: 'error',
-        message: 'Unexpected error: bundlr address not found',
+        type: 'success',
+        message: `Connected to ${selected.network}`,
       });
+      setAddress(bundler?.address);
+      setBundlr(bundler);
+    } catch (error) {
+      notify({ type: 'error', message: `Failed to initialize Bundlr: ${error}` });
+      console.error('Bundlr initialization error:', error);
     }
-    notify({
-      type: 'success',
-      message: `Connected to ${selected.network}`,
-    });
-    setAddress(bundler?.address);
-    setBundlr(bundler);
   };
 
   const handleImageChange = (event) => {
@@ -122,48 +134,80 @@ export const UploadMetadata: FC = ({}) => {
   };
 
   const uploadImage = async () => {
-    const price = await bundlr.utils.getPrice('solana', imageFile.length);
-    let amount = bundlr.utils.unitConverter(price);
-    amount = amount.toNumber();
+    try {
+      if (!bundlr) {
+        notify({ type: 'error', message: 'Bundlr not initialized' });
+        return;
+      }
 
-    const loadedBalance = await bundlr.getLoadedBalance();
-    let balance = bundlr.utils.unitConverter(loadedBalance.toNumber());
-    balance = balance.toNumber();
+      if (!imageFile) {
+        notify({ type: 'error', message: 'No image selected' });
+        return;
+      }
 
-    if (balance < amount) {
-      await bundlr.fund(LAMPORTS_PER_SOL);
-    }
+      const price = await bundlr.utils.getPrice('solana', imageFile.length);
+      let amount = bundlr.utils.unitConverter(price);
+      amount = amount.toNumber();
 
-    const imageResult = await bundlr.uploader.upload(imageFile, [
-      { name: 'Content-Type', value: 'image/png' },
-    ]);
+      const loadedBalance = await bundlr.getLoadedBalance();
+      let balance = bundlr.utils.unitConverter(loadedBalance.toNumber());
+      balance = balance.toNumber();
 
-    const arweaveImageUrl = `https://arweave.net/${imageResult.data.id}?ext=png`;
+      if (balance < amount) {
+        await bundlr.fund(LAMPORTS_PER_SOL);
+      }
 
-    if (arweaveImageUrl) {
-      setImageUrl(arweaveImageUrl);
+      const imageResult = await bundlr.uploader.upload(imageFile, [
+        { name: 'Content-Type', value: 'image/png' },
+      ]);
+
+      const arweaveImageUrl = `https://arweave.net/${imageResult.data.id}?ext=png`;
+
+      if (arweaveImageUrl) {
+        setImageUrl(arweaveImageUrl);
+        notify({ type: 'success', message: 'Image uploaded successfully!' });
+      }
+    } catch (error) {
+      notify({ type: 'error', message: `Failed to upload image: ${error}` });
+      console.error('Image upload error:', error);
     }
   };
 
   const uploadMetadata = async () => {
-    const price = await bundlr.utils.getPrice('solana', metadata.length);
-    let amount = bundlr.utils.unitConverter(price);
-    amount = amount.toNumber();
+    try {
+      if (!bundlr) {
+        notify({ type: 'error', message: 'Bundlr not initialized' });
+        return;
+      }
 
-    const loadedBalance = await bundlr.getLoadedBalance();
-    let balance = bundlr.utils.unitConverter(loadedBalance.toNumber());
-    balance = balance.toNumber();
+      if (!metadata) {
+        notify({ type: 'error', message: 'No metadata file selected' });
+        return;
+      }
 
-    if (balance < amount) {
-      await bundlr.fund(LAMPORTS_PER_SOL);
+      const price = await bundlr.utils.getPrice('solana', metadata.length);
+      let amount = bundlr.utils.unitConverter(price);
+      amount = amount.toNumber();
+
+      const loadedBalance = await bundlr.getLoadedBalance();
+      let balance = bundlr.utils.unitConverter(loadedBalance.toNumber());
+      balance = balance.toNumber();
+
+      if (balance < amount) {
+        await bundlr.fund(LAMPORTS_PER_SOL);
+      }
+
+      const metadataResult = await bundlr.uploader.upload(metadata, [
+        { name: 'Content-Type', value: 'application/json' },
+      ]);
+      const arweaveMetadataUrl = `https://arweave.net/${metadataResult.data.id}`;
+
+      setMetadataUrl(arweaveMetadataUrl);
+      notify({ type: 'success', message: 'Metadata uploaded successfully!' });
+    } catch (error) {
+      notify({ type: 'error', message: `Failed to upload metadata: ${error}` });
+      console.error('Metadata upload error:', error);
     }
-
-    const metadataResult = await bundlr.uploader.upload(metadata, [
-      { name: 'Content-Type', value: 'application/json' },
-    ]);
-    const arweaveMetadataUrl = `https://arweave.net/${metadataResult.data.id}`;
-
-    setMetadataUrl(arweaveMetadataUrl);
   };
 
   return (

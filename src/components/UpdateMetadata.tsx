@@ -6,6 +6,7 @@ import {
   createUpdateMetadataAccountV2Instruction,
 } from "@metaplex-foundation/mpl-token-metadata";
 import { findMetadataPda } from '@metaplex-foundation/js';
+import { notify } from "../utils/notifications";
 
 export const UpdateMetadata: FC = () => {
   const { connection } = useConnection();
@@ -17,9 +18,25 @@ export const UpdateMetadata: FC = () => {
 
 
   const onClick = useCallback(async (form) => {
-      const mint = new PublicKey(form.tokenMint)
-    console.log(mint.toString())
-    console.log(form.tokenMint)
+    try {
+      if (!publicKey) {
+        notify({ type: 'error', message: 'Wallet not connected!' });
+        return;
+      }
+
+      if (!form.tokenMint || !form.tokenName || !form.symbol || !form.metadata) {
+        notify({ type: 'error', message: 'Please fill in all fields' });
+        return;
+      }
+
+      let mint: PublicKey;
+      try {
+        mint = new PublicKey(form.tokenMint);
+      } catch (e) {
+        notify({ type: 'error', message: 'Invalid token mint address' });
+        return;
+      }
+
       const metadataPDA = await findMetadataPda(mint);
       const tokenMetadata = {
         name: form.tokenName, 
@@ -47,7 +64,14 @@ export const UpdateMetadata: FC = () => {
           }
         )
       );
-      await sendTransaction(updateMetadataTransaction, connection);
+      
+      const signature = await sendTransaction(updateMetadataTransaction, connection);
+      await connection.confirmTransaction(signature, 'confirmed');
+      notify({ type: 'success', message: 'Metadata updated successfully!', txid: signature });
+    } catch (error: any) {
+      notify({ type: 'error', message: `Metadata update failed!`, description: error?.message });
+      console.error('Metadata update error:', error);
+    }
   }, [publicKey, connection, sendTransaction]);
 
   return (
@@ -56,24 +80,28 @@ export const UpdateMetadata: FC = () => {
         type="text"
         className="form-control block mb-2 w-full px-4 py-2 text-xl font-normal text-gray-700 bg-white bg-clip-padding border border-solid border-gray-300 rounded transition ease-in-out m-0 focus:text-gray-700 focus:bg-white focus:border-blue-600 focus:outline-none"
         placeholder="Token Mint Address"
+        value={tokenMint}
         onChange={(e) => setTokenMint(e.target.value)}
       />
       <input
         type="text"
         className="form-control block mb-2 w-full px-4 py-2 text-xl font-normal text-gray-700 bg-white bg-clip-padding border border-solid border-gray-300 rounded transition ease-in-out m-0 focus:text-gray-700 focus:bg-white focus:border-blue-600 focus:outline-none"
         placeholder="Token Name"
+        value={tokenName}
         onChange={(e) => setTokenName(e.target.value)}
       />
       <input
         type="text"
         className="form-control block mb-2 w-full px-4 py-2 text-xl font-normal text-gray-700 bg-white bg-clip-padding border border-solid border-gray-300 rounded transition ease-in-out m-0 focus:text-gray-700 focus:bg-white focus:border-blue-600 focus:outline-none"
         placeholder="Symbol"
+        value={symbol}
         onChange={(e) => setSymbol(e.target.value)}
       />
       <input
         type="text"
         className="form-control block mb-2 w-full px-4 py-2 text-xl font-normal text-gray-700 bg-white bg-clip-padding border border-solid border-gray-300 rounded transition ease-in-out m-0 focus:text-gray-700 focus:bg-white focus:border-blue-600 focus:outline-none"
         placeholder="Metadata Url"
+        value={metadata}
         onChange={(e) => setMetadata(e.target.value)}
       />
       <button
