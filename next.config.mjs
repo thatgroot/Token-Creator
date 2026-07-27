@@ -1,11 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-}
-
-module.exports = {
-  nextConfig,
-  webpack(config){
+  webpack: (config) => {
     config.resolve.fallback = { 
       fs: false, 
       path: false, 
@@ -16,4 +12,6 @@ module.exports = {
     }
     return config;
   },
-};
+}
+
+export default nextConfig
